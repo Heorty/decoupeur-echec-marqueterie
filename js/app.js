@@ -17,7 +17,7 @@ import {
   getTextTransformAttr,
 } from './svgExport.js';
 
-const STORAGE_KEY = 'marqueterie_echiquier_state_v1';
+const STORAGE_KEY = 'marqueterie_echiquier_state_v2';
 
 const DEFAULT_STATE = {
   boardName: 'demi_plateau_1',
@@ -32,7 +32,7 @@ const DEFAULT_STATE = {
   topLeftColor: 'light',
   kerfMdf: 0.0,
   jeuMdf: -0.2,
-  mdfOakOverlap: 0.0,
+  mdfOakOverlap: 2.0,
   marginMdf: 5,
   kerfLight: 0.1,
   kerfDark: 0.1,
@@ -335,6 +335,13 @@ function renderBadgesAndAlerts() {
 
   const banner = el('alert-banner');
   banner.classList.remove('danger');
+
+  if (activeTab === 'mdf' && state.engraveMdfGrid && computed.mdfNetOffset < -1e-6) {
+    banner.textContent = `Attention : le décalage net MDF (${fmt(computed.mdfNetOffset)} mm) est négatif — les cases débordent de la découpe MDF. Augmentez « Débord sous chêne (mm) ».`;
+    banner.classList.add('danger');
+    banner.classList.remove('hidden');
+    return;
+  }
 
   if (
     (activeTab === 'light' && computed.lightNesting.oversized) ||
