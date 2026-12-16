@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Générateur SVG Marqueterie Échiquier — Trotec</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-title">
+      <h1>Marqueterie Échiquier — Trotec SVG</h1>
+      <span class="subtitle">Générateur 1:1 mm pour découpe laser de demi-plateaux avec compensation d'équerrage</span>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btn-load-skew-example" class="btn btn-secondary" title="Charger un exemple avec défaut d'équerrage">
+        Exemple biaisé
+      </button>
+      <label class="btn btn-secondary file-btn" title="Importer une configuration .json">
+        Importer .json
+        <input type="file" id="input-import-json" accept=".json,application/json" hidden />
+      </label>
+      <button type="button" id="btn-export-json" class="btn btn-secondary" title="Sauvegarder la configuration en .json">
+        Exporter .json
+      </button>
+      <button type="button" id="btn-reset" class="btn btn-ghost" title="Réinitialiser les paramètres par défaut">
+        Réinitialiser
+      </button>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <!-- PANNEAU GAUCHE : PARAMÈTRES -->
+    <aside class="panel-left">
+      <!-- 1. Mesures 4 points -->
+      <details class="accordion" open>
+        <summary class="accordion-header">
+          <span>1. Mesures 4 points (Trotec)</span>
+          <span class="accordion-chevron">▾</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="field-row">
+            <label for="boardName">Identifiant du demi-plateau</label>
+            <div class="input-with-pills">
+              <input type="text" id="boardName" value="demi_plateau_1" />
+              <div class="pill-group">
+                <button type="button" class="pill-btn" data-board-preset="demi_plateau_1">1</button>
+                <button type="button" class="pill-btn" data-board-preset="demi_plateau_2">2</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="help-text">
+            Coordonnées (X, Y) en mm relevées au pointeur rouge sur le cadre réel. Le quadrilatère est recalé automatiquement à (0, 0).
+          </p>
+
+          <div class="points-grid">
+            <div class="point-card">
+              <div class="point-title">P0 · Haut-Gauche</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="p0x" /></label>
+                <label>Y <input type="number" step="0.01" id="p0y" /></label>
+              </div>
+            </div>
+            <div class="point-card">
+              <div class="point-title">P1 · Haut-Droit</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="p1x" /></label>
+                <label>Y <input type="number" step="0.01" id="p1y" /></label>
+              </div>
+            </div>
+            <div class="point-card">
+              <div class="point-title">P3 · Bas-Gauche</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="p3x" /></label>
+                <label>Y <input type="number" step="0.01" id="p3y" /></label>
+              </div>
+            </div>
+            <div class="point-card">
+              <div class="point-title">P2 · Bas-Droit</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="p2x" /></label>
+                <label>Y <input type="number" step="0.01" id="p2y" /></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="geo-summary" id="geo-summary">
+            <!-- Rempli dynamiquement par app.js -->
+          </div>
+        </div>
+      </details>
+
+      <!-- 2. Grille & Kerf -->
+      <details class="accordion" open>
+        <summary class="accordion-header">
+          <span>2. Grille, MDF &amp; Kerf</span>
+          <span class="accordion-chevron">▾</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="grid-2">
+            <div class="field-row">
+              <label for="cols">Colonnes (N)</label>
+              <input type="number" id="cols" min="1" max="26" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="rows">Lignes (M)</label>
+              <input type="number" id="rows" min="1" max="26" step="1" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label for="topLeftColor">Case en haut à gauche (A1)</label>
+            <select id="topLeftColor">
+              <option value="light">Clair (Blanc)</option>
+              <option value="dark">Foncé (Noir)</option>
+            </select>
+          </div>
+
+          <hr class="divider" />
+          <div class="sub-heading">Mode 1 · Fond / Cadre MDF</div>
+          <div class="grid-3">
+            <div class="field-row">
+              <label for="kerfMdf">Kerf MDF (mm)</label>
+              <input type="number" id="kerfMdf" step="0.01" />
+            </div>
+            <div class="field-row">
+              <label for="jeuMdf">Jeu (mm)</label>
+              <input type="number" id="jeuMdf" step="0.05" />
+            </div>
+            <div class="field-row">
+              <label for="marginMdf">Marge SVG (mm)</label>
+              <input type="number" id="marginMdf" min="0" step="1" />
+            </div>
+          </div>
+          <div class="computed-note" id="mdf-offset-note">Décalage net MDF : -0.20 mm</div>
+
+          <hr class="divider" />
+          <div class="sub-heading">Mode 2 · Marqueterie (Compensation Kerf)</div>
+          <div class="grid-2">
+            <div class="field-row">
+              <label for="kerfLight">Kerf Clair (mm)</label>
+              <input type="number" id="kerfLight" step="0.01" />
+            </div>
+            <div class="field-row">
+              <label for="kerfDark">Kerf Foncé (mm)</label>
+              <input type="number" id="kerfDark" step="0.01" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- 3. Feuilles de placage -->
+      <details class="accordion" open>
+        <summary class="accordion-header">
+          <span>3. Feuilles de placage (Nesting)</span>
+          <span class="accordion-chevron">▾</span>
+        </summary>
+        <div class="accordion-body">
+          <label class="checkbox-row">
+            <input type="checkbox" id="sharedSheetSize" />
+            <span>Mêmes dimensions de feuille pour Clair et Foncé</span>
+          </label>
+
+          <div id="shared-sheet-inputs" class="grid-2">
+            <div class="field-row">
+              <label for="sheetW">Largeur feuille (mm)</label>
+              <input type="number" id="sheetW" min="20" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="sheetH">Hauteur feuille (mm)</label>
+              <input type="number" id="sheetH" min="20" step="1" />
+            </div>
+          </div>
+
+          <div id="independent-sheet-inputs" class="hidden">
+            <div class="sub-heading">Placage Clair</div>
+            <div class="grid-2">
+              <div class="field-row">
+                <label for="sheetWLight">Largeur Clair (mm)</label>
+                <input type="number" id="sheetWLight" min="20" step="1" />
+              </div>
+              <div class="field-row">
+                <label for="sheetHLight">Hauteur Clair (mm)</label>
+                <input type="number" id="sheetHLight" min="20" step="1" />
+              </div>
+            </div>
+            <div class="sub-heading">Placage Foncé</div>
+            <div class="grid-2">
+              <div class="field-row">
+                <label for="sheetWDark">Largeur Foncé (mm)</label>
+                <input type="number" id="sheetWDark" min="20" step="1" />
+              </div>
+              <div class="field-row">
+                <label for="sheetHDark">Hauteur Foncé (mm)</label>
+                <input type="number" id="sheetHDark" min="20" step="1" />
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field-row">
+              <label for="sheetMargin">Marge sécurité (mm)</label>
+              <input type="number" id="sheetMargin" min="0" step="0.5" />
+            </div>
+            <div class="field-row">
+              <label for="pieceSpacing">Espacement pièces (mm)</label>
+              <input type="number" id="pieceSpacing" min="0" step="0.5" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label for="grainRotation">Sens du fil du bois (rotation globale)</label>
+            <select id="grainRotation">
+              <option value="0">0° (Orientation d'origine)</option>
+              <option value="90">90° (Pivoté d'un quart de tour)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+
+      <!-- 4. Options Trotec & Repérage -->
+      <details class="accordion" open>
+        <summary class="accordion-header">
+          <span>4. Options Trotec &amp; Repérage</span>
+          <span class="accordion-chevron">▾</span>
+        </summary>
+        <div class="accordion-body">
+          <label class="checkbox-row">
+            <input type="checkbox" id="engraveLabels" />
+            <span>Graver l'identifiant des cases (A1, B1…)</span>
+          </label>
+
+          <div class="grid-2">
+            <div class="field-row">
+              <label for="engraveMode">Mode gravure (#0000FF)</label>
+              <select id="engraveMode">
+                <option value="fill">Remplissage (Raster)</option>
+                <option value="stroke">Trait fin 0.01mm (Vectoriel)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="fontSize">Taille police (mm)</label>
+              <input type="number" id="fontSize" min="1" max="20" step="0.5" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="mirror" />
+            <span>Mode Miroir (découpe face contre table)</span>
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="engraveMdfLabel" />
+            <span>Graver le nom du plateau sur le fond MDF</span>
+          </label>
+
+          <div class="trotec-legend">
+            <span class="legend-chip"><i class="dot-red"></i> Découpe : #FF0000 · 0.01mm</span>
+            <span class="legend-chip"><i class="dot-blue"></i> Gravure : #0000FF</span>
+          </div>
+        </div>
+      </details>
+    </aside>
+
+    <!-- PANNEAU DROIT : APERÇUS & EXPORT -->
+    <section class="panel-right">
+      <div class="preview-header">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="assembled">Vue Assemblée</button>
+          <button type="button" class="tab-btn" data-tab="mdf">Planche MDF</button>
+          <button type="button" class="tab-btn" data-tab="light">
+            Placage Clair <span class="tab-badge" id="badge-light">1</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="dark">
+            Placage Foncé <span class="tab-badge" id="badge-dark">1</span>
+          </button>
+        </div>
+
+        <div class="preview-controls">
+          <div id="sheet-selector" class="sheet-selector hidden">
+            <label for="activeSheetIndex">Planche :</label>
+            <select id="activeSheetIndex"></select>
+          </div>
+          <div class="zoom-controls">
+            <button type="button" id="btn-zoom-out" class="icon-btn" title="Zoom arrière">−</button>
+            <button type="button" id="btn-zoom-fit" class="icon-btn icon-btn-text" title="Ajuster à la vue">Ajuster</button>
+            <button type="button" id="btn-zoom-in" class="icon-btn" title="Zoom avant">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="alert-banner" class="alert-banner hidden"></div>
+
+      <div class="preview-stage" id="preview-stage">
+        <div class="preview-info-pill" id="preview-info-pill"></div>
+        <div class="svg-viewport" id="svg-viewport">
+          <!-- Aperçu SVG injecté dynamiquement -->
+        </div>
+      </div>
+
+      <footer class="export-bar">
+        <div class="export-buttons">
+          <button type="button" id="btn-dl-mdf" class="btn btn-outline">
+            Télécharger mdf.svg
+          </button>
+          <button type="button" id="btn-dl-light" class="btn btn-outline">
+            Télécharger marqueterie_clair.svg
+          </button>
+          <button type="button" id="btn-dl-dark" class="btn btn-outline">
+            Télécharger marqueterie_fonce.svg
+          </button>
+        </div>
+        <button type="button" id="btn-dl-zip" class="btn btn-primary">
+          Tout télécharger (.zip)
+        </button>
+      </footer>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
