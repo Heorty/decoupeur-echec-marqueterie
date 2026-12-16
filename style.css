@@ -264,6 +264,23 @@ select:focus {
   gap: 6px;
 }
 
+.color-picker-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.color-picker-row input[type='color'] {
+  width: 34px;
+  height: 31px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .pill-group {
   display: flex;
   gap: 4px;

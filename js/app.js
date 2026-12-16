@@ -13,6 +13,7 @@ import {
   buildVeneerSheetSvg,
   downloadTextFile,
   downloadZip,
+  getTextTransformAttr,
 } from './svgExport.js';
 
 const STORAGE_KEY = 'marqueterie_echiquier_state_v1';
@@ -45,6 +46,8 @@ const DEFAULT_STATE = {
   grainRotation: 0,
   engraveLabels: true,
   engraveMode: 'fill',
+  engraveColor: '#0000FF',
+  textOrientation: 'normal',
   fontSize: 4,
   mirror: false,
   engraveMdfLabel: false,
@@ -198,11 +201,28 @@ function syncInputsFromState() {
 
   el('engraveLabels').checked = state.engraveLabels;
   el('engraveMode').value = state.engraveMode;
+  el('engraveColor').value = state.engraveColor;
+  syncColorPresetSelect(state.engraveColor);
+  el('textOrientation').value = state.textOrientation;
   el('fontSize').value = state.fontSize;
   el('mirror').checked = state.mirror;
   el('engraveMdfLabel').checked = state.engraveMdfLabel;
 
+  updateEngraveLegend();
   toggleSheetSizeVisibility();
+}
+
+function syncColorPresetSelect(hex) {
+  const presetEl = el('engraveColorPreset');
+  const upper = String(hex || '#0000FF').toUpperCase();
+  const hasOption = Array.from(presetEl.options).some((opt) => opt.value === upper);
+  presetEl.value = hasOption ? upper : 'custom';
+}
+
+function updateEngraveLegend() {
+  const upper = String(state.engraveColor || '#0000FF').toUpperCase();
+  el('legend-engrave-dot').style.background = upper;
+  el('legend-engrave-text').textContent = `Gravure : ${upper}`;
 }
 
 function toggleSheetSizeVisibility() {
@@ -254,10 +274,13 @@ function readStateFromInputs() {
 
   state.engraveLabels = el('engraveLabels').checked;
   state.engraveMode = el('engraveMode').value === 'stroke' ? 'stroke' : 'fill';
+  state.engraveColor = (el('engraveColor').value || '#0000FF').toUpperCase();
+  state.textOrientation = el('textOrientation').value || 'normal';
   state.fontSize = Math.max(1, num('fontSize', 4));
   state.mirror = el('mirror').checked;
   state.engraveMdfLabel = el('engraveMdfLabel').checked;
 
+  updateEngraveLegend();
   toggleSheetSizeVisibility();
 }
 
@@ -434,8 +457,10 @@ function buildMdfPreviewSvg() {
   const vbH = Math.max(1, box.height + 2 * m);
   const shifted = norm.map((p) => ({ x: p.x + m, y: p.y + m }));
 
+  const color = state.engraveColor || '#0000FF';
+  const mdfTransform = getTextTransformAttr(vbW / 2, vbH / 2, state.textOrientation, false);
   const labelEl = state.engraveMdfLabel
-    ? `<text x="${vbW / 2}" y="${vbH / 2}" font-size="${state.fontSize}" font-family="Arial, sans-serif" fill="#0000FF" text-anchor="middle" dominant-baseline="central">${state.boardName} - MDF</text>`
+    ? `<text x="${vbW / 2}" y="${vbH / 2}" font-size="${state.fontSize}" font-family="Arial, sans-serif" fill="${state.engraveMode === 'stroke' ? 'none' : color}" stroke="${state.engraveMode === 'stroke' ? color : 'none'}" stroke-width="0.25" text-anchor="middle" dominant-baseline="central"${mdfTransform}>${state.boardName} - MDF</text>`
     : '';
 
   return `
@@ -454,15 +479,14 @@ function buildVeneerPreviewSvg(sheet, isDark) {
   const woodFill = isDark ? '#5e3c24' : '#f3dec0';
   const woodOpacity = isDark ? '0.88' : '0.92';
 
+  const color = state.engraveColor || '#0000FF';
   const piecesSvg = sheet.placements
     .map((item) => {
       const cx = item.center.x.toFixed(2);
       const cy = item.center.y.toFixed(2);
-      const transform = state.mirror
-        ? ` transform="translate(${cx}, ${cy}) scale(-1, 1) translate(-${cx}, -${cy})"`
-        : '';
+      const transform = getTextTransformAttr(cx, cy, state.textOrientation, state.mirror);
       const labelEl = state.engraveLabels
-        ? `<text x="${cx}" y="${cy}" font-family="Arial, sans-serif" font-size="${state.fontSize}" fill="${state.engraveMode === 'stroke' ? 'none' : '#0000FF'}" stroke="${state.engraveMode === 'stroke' ? '#0000FF' : 'none'}" stroke-width="0.25" text-anchor="middle" dominant-baseline="central"${transform}>${item.label}</text>`
+        ? `<text x="${cx}" y="${cy}" font-family="Arial, sans-serif" font-size="${state.fontSize}" fill="${state.engraveMode === 'stroke' ? 'none' : color}" stroke="${state.engraveMode === 'stroke' ? color : 'none'}" stroke-width="0.25" text-anchor="middle" dominant-baseline="central"${transform}>${item.label}</text>`
         : '';
 
       return `
@@ -533,6 +557,8 @@ function getMdfSvgContent() {
     includeLabel: state.engraveMdfLabel,
     fontSize: state.fontSize,
     engraveMode: state.engraveMode,
+    engraveColor: state.engraveColor,
+    textOrientation: state.textOrientation,
   });
 }
 
@@ -543,6 +569,8 @@ function getVeneerSvgContents(nesting, colorLabel) {
       engraveLabels: state.engraveLabels,
       fontSize: state.fontSize,
       engraveMode: state.engraveMode,
+      engraveColor: state.engraveColor,
+      textOrientation: state.textOrientation,
       mirror: state.mirror,
       boardName: state.boardName,
       colorLabel,
@@ -607,6 +635,18 @@ async function exportAllZip() {
    EVENT LISTENERS
    ========================================================= */
 function setupEvents() {
+  // Color preset <-> color picker sync
+  el('engraveColorPreset').addEventListener('change', (e) => {
+    if (e.target.value !== 'custom') {
+      el('engraveColor').value = e.target.value;
+      readStateFromInputs();
+      updateAll();
+    }
+  });
+  el('engraveColor').addEventListener('input', () => {
+    syncColorPresetSelect(el('engraveColor').value);
+  });
+
   // Real-time form input updates
   document.querySelector('.panel-left').addEventListener('input', () => {
     readStateFromInputs();

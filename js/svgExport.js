@@ -18,10 +18,35 @@ function escapeXml(str) {
     .replace(/"/g, '&quot;');
 }
 
+export function getTextTransformAttr(cx, cy, textOrientation = 'normal', mirror = false) {
+  const mode = textOrientation || (mirror ? 'mirror-x' : 'normal');
+  switch (mode) {
+    case 'mirror-x':
+      return ` transform="translate(${cx}, ${cy}) scale(-1, 1) translate(-${cx}, -${cy})"`;
+    case 'rotate-180':
+      return ` transform="rotate(180, ${cx}, ${cy})"`;
+    case 'mirror-y':
+      return ` transform="translate(${cx}, ${cy}) scale(1, -1) translate(-${cx}, -${cy})"`;
+    default:
+      return '';
+  }
+}
+
 /**
  * Build a Trotec-compliant SVG document for the MDF base / frame quadrilateral.
  */
-export function buildMdfSvg(mdfQuad, { margin = 5, boardName = 'demi_plateau', includeLabel = false, fontSize = 5, engraveMode = 'fill' }) {
+export function buildMdfSvg(
+  mdfQuad,
+  {
+    margin = 5,
+    boardName = 'demi_plateau',
+    includeLabel = false,
+    fontSize = 5,
+    engraveMode = 'fill',
+    engraveColor = '#0000FF',
+    textOrientation = 'normal',
+  }
+) {
   const norm = normalizePoints(mdfQuad);
   const box = boundingBox(norm);
   const width = Math.max(1, box.width + 2 * margin);
@@ -34,13 +59,15 @@ export function buildMdfSvg(mdfQuad, { margin = 5, boardName = 'demi_plateau', i
 
   const cx = width / 2;
   const cy = height / 2;
+  const color = escapeXml(engraveColor || '#0000FF');
   const labelStyle =
     engraveMode === 'stroke'
-      ? 'fill="none" stroke="#0000FF" stroke-width="0.01"'
-      : 'fill="#0000FF" stroke="none"';
+      ? `fill="none" stroke="${color}" stroke-width="0.01"`
+      : `fill="${color}" stroke="none"`;
 
+  const transformAttr = getTextTransformAttr(fmt(cx), fmt(cy), textOrientation, false);
   const labelEl = includeLabel
-    ? `\n    <text x="${fmt(cx)}" y="${fmt(cy)}" font-family="Arial, Helvetica, sans-serif" font-size="${fmt(fontSize)}" text-anchor="middle" dominant-baseline="central" ${labelStyle}>${escapeXml(boardName)} - MDF</text>`
+    ? `\n    <text x="${fmt(cx)}" y="${fmt(cy)}" font-family="Arial, Helvetica, sans-serif" font-size="${fmt(fontSize)}" text-anchor="middle" dominant-baseline="central" ${labelStyle}${transformAttr}>${escapeXml(boardName)} - MDF</text>`
     : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -64,6 +91,8 @@ export function buildVeneerSheetSvg(
     engraveLabels = true,
     fontSize = 4,
     engraveMode = 'fill',
+    engraveColor = '#0000FF',
+    textOrientation = 'normal',
     mirror = false,
     boardName = 'demi_plateau',
     colorLabel = 'clair',
@@ -72,10 +101,11 @@ export function buildVeneerSheetSvg(
   const width = sheet.width;
   const height = sheet.height;
 
+  const color = escapeXml(engraveColor || '#0000FF');
   const textStyle =
     engraveMode === 'stroke'
-      ? 'fill="none" stroke="#0000FF" stroke-width="0.01"'
-      : 'fill="#0000FF" stroke="none"';
+      ? `fill="none" stroke="${color}" stroke-width="0.01"`
+      : `fill="${color}" stroke="none"`;
 
   const cutLines = [];
   const engraveLines = [];
@@ -88,9 +118,7 @@ export function buildVeneerSheetSvg(
     if (engraveLabels) {
       const cx = fmt(item.center.x);
       const cy = fmt(item.center.y);
-      const transformAttr = mirror
-        ? ` transform="translate(${cx}, ${cy}) scale(-1, 1) translate(-${cx}, -${cy})"`
-        : '';
+      const transformAttr = getTextTransformAttr(cx, cy, textOrientation, mirror);
       engraveLines.push(
         `    <text id="label-${escapeXml(item.label)}" x="${cx}" y="${cy}" font-family="Arial, Helvetica, sans-serif" font-size="${fmt(fontSize)}" text-anchor="middle" dominant-baseline="central" ${textStyle}${transformAttr}>${escapeXml(item.label)}</text>`
       );

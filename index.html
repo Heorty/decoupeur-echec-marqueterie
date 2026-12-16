@@ -234,7 +234,7 @@
 
           <div class="grid-2">
             <div class="field-row">
-              <label for="engraveMode">Mode gravure (#0000FF)</label>
+              <label for="engraveMode">Mode gravure</label>
               <select id="engraveMode">
                 <option value="fill">Remplissage (Raster)</option>
                 <option value="stroke">Trait fin 0.01mm (Vectoriel)</option>
@@ -246,9 +246,36 @@
             </div>
           </div>
 
+          <div class="grid-2">
+            <div class="field-row">
+              <label for="engraveColorPreset">Couleur gravure Trotec</label>
+              <div class="color-picker-row">
+                <select id="engraveColorPreset">
+                  <option value="#0000FF">Bleu (#0000FF)</option>
+                  <option value="#000000">Noir (#000000)</option>
+                  <option value="#00FF00">Vert (#00FF00)</option>
+                  <option value="#FF00FF">Magenta (#FF00FF)</option>
+                  <option value="#00FFFF">Cyan (#00FFFF)</option>
+                  <option value="#FF6600">Orange (#FF6600)</option>
+                  <option value="custom">Personnalisée…</option>
+                </select>
+                <input type="color" id="engraveColor" value="#0000FF" title="Choisir la couleur de gravure" />
+              </div>
+            </div>
+            <div class="field-row">
+              <label for="textOrientation">Orientation des repères</label>
+              <select id="textOrientation">
+                <option value="normal">Normal (à l'endroit)</option>
+                <option value="rotate-180">Renversé 180° (tête en bas)</option>
+                <option value="mirror-x">Miroir horizontal</option>
+                <option value="mirror-y">Miroir vertical (renversé + miroir)</option>
+              </select>
+            </div>
+          </div>
+
           <label class="checkbox-row">
             <input type="checkbox" id="mirror" />
-            <span>Mode Miroir (découpe face contre table)</span>
+            <span>Mode Miroir pièces (découpe face contre table)</span>
           </label>
 
           <label class="checkbox-row">
@@ -258,7 +285,7 @@
 
           <div class="trotec-legend">
             <span class="legend-chip"><i class="dot-red"></i> Découpe : #FF0000 · 0.01mm</span>
-            <span class="legend-chip"><i class="dot-blue"></i> Gravure : #0000FF</span>
+            <span class="legend-chip"><i class="dot-blue" id="legend-engrave-dot"></i> <span id="legend-engrave-text">Gravure : #0000FF</span></span>
           </div>
         </div>
       </details>
