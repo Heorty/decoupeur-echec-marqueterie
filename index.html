@@ -52,9 +52,10 @@
           </div>
 
           <p class="help-text">
-            Coordonnées (X, Y) en mm relevées au pointeur rouge sur le cadre réel. Le quadrilatère est recalé automatiquement à (0, 0).
+            Coordonnées (X, Y) en mm relevées au pointeur rouge sur la Trotec, dans le même repère pour les deux rectangles.
           </p>
 
+          <div class="sub-heading">Rectangle 1 · Marqueterie (intérieur grille)</div>
           <div class="points-grid">
             <div class="point-card">
               <div class="point-title">P0 · Haut-Gauche</div>
@@ -89,6 +90,54 @@
           <div class="geo-summary" id="geo-summary">
             <!-- Rempli dynamiquement par app.js -->
           </div>
+
+          <hr class="divider" />
+          <div class="geo-row" style="align-items: center;">
+            <span class="sub-heading">Rectangle 2 · Fond MDF (extérieur)</span>
+            <button type="button" id="btn-copy-p-to-m" class="pill-btn" title="Copier P0..P3 vers M0..M3">Copier P → M</button>
+          </div>
+          <div class="points-grid">
+            <div class="point-card">
+              <div class="point-title">M0 · Haut-Gauche</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="m0x" /></label>
+                <label>Y <input type="number" step="0.01" id="m0y" /></label>
+              </div>
+            </div>
+            <div class="point-card">
+              <div class="point-title">M1 · Haut-Droit</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="m1x" /></label>
+                <label>Y <input type="number" step="0.01" id="m1y" /></label>
+              </div>
+            </div>
+            <div class="point-card">
+              <div class="point-title">M3 · Bas-Gauche</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="m3x" /></label>
+                <label>Y <input type="number" step="0.01" id="m3y" /></label>
+              </div>
+            </div>
+            <div class="point-card">
+              <div class="point-title">M2 · Bas-Droit</div>
+              <div class="point-inputs">
+                <label>X <input type="number" step="0.01" id="m2x" /></label>
+                <label>Y <input type="number" step="0.01" id="m2y" /></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="geo-summary" id="mdf-geo-summary">
+            <!-- Rempli dynamiquement par app.js -->
+          </div>
+
+          <div class="field-row">
+            <label for="alignMdfMode">Position de la grille gravée sur le MDF</label>
+            <select id="alignMdfMode">
+              <option value="same-origin">Repère commun Trotec (position exacte P0..P3 dans M0..M3)</option>
+              <option value="center">Centrer automatiquement la grille dans le MDF</option>
+            </select>
+          </div>
         </div>
       </details>
 
@@ -120,7 +169,7 @@
 
           <hr class="divider" />
           <div class="sub-heading">Mode 1 · Fond / Cadre MDF</div>
-          <div class="grid-2">
+          <div class="grid-3">
             <div class="field-row">
               <label for="kerfMdf">Kerf MDF (mm)</label>
               <input type="number" id="kerfMdf" step="0.01" />
@@ -128,10 +177,6 @@
             <div class="field-row">
               <label for="jeuMdf">Jeu (mm)</label>
               <input type="number" id="jeuMdf" step="0.05" />
-            </div>
-            <div class="field-row">
-              <label for="mdfOakOverlap" title="Si le MDF glisse sous un léger bout de chêne au bord, ce débord agrandit le fond MDF autour de la grille">Débord sous chêne (mm)</label>
-              <input type="number" id="mdfOakOverlap" min="0" step="0.5" />
             </div>
             <div class="field-row">
               <label for="marginMdf">Marge SVG (mm)</label>

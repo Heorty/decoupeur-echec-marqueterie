@@ -17,22 +17,28 @@ import {
   getTextTransformAttr,
 } from './svgExport.js';
 
-const STORAGE_KEY = 'marqueterie_echiquier_state_v2';
+const STORAGE_KEY = 'marqueterie_echiquier_state_v3';
 
 const DEFAULT_STATE = {
   boardName: 'demi_plateau_1',
   points: [
-    { x: 0, y: 0 },
-    { x: 280, y: 0 },
-    { x: 280, y: 140 },
-    { x: 0, y: 140 },
+    { x: 8, y: 1.5 },
+    { x: 288, y: 1.5 },
+    { x: 288, y: 141.5 },
+    { x: 8, y: 141.5 },
   ],
+  mdfPoints: [
+    { x: 0, y: 0 },
+    { x: 296, y: 0 },
+    { x: 296, y: 143 },
+    { x: 0, y: 143 },
+  ],
+  alignMdfMode: 'same-origin',
   cols: 8,
   rows: 4,
   topLeftColor: 'light',
   kerfMdf: 0.0,
   jeuMdf: -0.2,
-  mdfOakOverlap: 2.0,
   marginMdf: 5,
   kerfLight: 0.1,
   kerfDark: 0.1,
@@ -80,6 +86,9 @@ function loadState() {
       points: Array.isArray(parsed.points) && parsed.points.length === 4
         ? parsed.points.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }))
         : cloneDefault().points,
+      mdfPoints: Array.isArray(parsed.mdfPoints) && parsed.mdfPoints.length === 4
+        ? parsed.mdfPoints.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }))
+        : cloneDefault().mdfPoints,
     };
   } catch {
     return cloneDefault();
@@ -107,10 +116,33 @@ function computeAll() {
   const normQuad = normalizePoints(state.points);
   const analysis = analyzeQuad(normQuad);
 
-  const mdfNetOffset = state.kerfMdf + state.jeuMdf + state.mdfOakOverlap;
-  const mdfQuad = offsetQuad(normQuad, mdfNetOffset);
+  const normMdf = normalizePoints(state.mdfPoints);
+  const mdfAnalysis = analyzeQuad(normMdf);
+
+  const mdfNetOffset = state.kerfMdf + state.jeuMdf;
+  const mdfQuad = offsetQuad(state.mdfPoints, mdfNetOffset);
+
+  let gridOnMdfQuad;
+  if (state.alignMdfMode === 'center') {
+    const mdfBox = boundingBox(mdfQuad);
+    const gridBox = boundingBox(normQuad);
+    const dx = mdfBox.minX + (mdfBox.width - gridBox.width) / 2;
+    const dy = mdfBox.minY + (mdfBox.height - gridBox.height) / 2;
+    gridOnMdfQuad = normQuad.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  } else {
+    gridOnMdfQuad = state.points.map((p) => ({ x: p.x, y: p.y }));
+  }
+
+  const mdfBox = boundingBox(mdfQuad);
+  const gridMdfBox = boundingBox(gridOnMdfQuad);
+  const mdfGridOverflow =
+    gridMdfBox.minX < mdfBox.minX - 1e-4 ||
+    gridMdfBox.maxX > mdfBox.maxX + 1e-4 ||
+    gridMdfBox.minY < mdfBox.minY - 1e-4 ||
+    gridMdfBox.maxY > mdfBox.maxY + 1e-4;
 
   const cells = subdivideGrid(normQuad, state.cols, state.rows, state.topLeftColor);
+  const mdfCells = subdivideGrid(gridOnMdfQuad, state.cols, state.rows, state.topLeftColor);
 
   const lightCells = cells.filter((c) => c.color === 'light');
   const darkCells = cells.filter((c) => c.color === 'dark');
@@ -156,9 +188,13 @@ function computeAll() {
   computed = {
     normQuad,
     analysis,
+    mdfAnalysis,
     mdfNetOffset,
     mdfQuad,
+    gridOnMdfQuad,
+    mdfGridOverflow,
     cells,
+    mdfCells,
     lightNesting,
     darkNesting,
   };
@@ -180,13 +216,22 @@ function syncInputsFromState() {
   el('p3x').value = state.points[3].x;
   el('p3y').value = state.points[3].y;
 
+  el('m0x').value = state.mdfPoints[0].x;
+  el('m0y').value = state.mdfPoints[0].y;
+  el('m1x').value = state.mdfPoints[1].x;
+  el('m1y').value = state.mdfPoints[1].y;
+  el('m2x').value = state.mdfPoints[2].x;
+  el('m2y').value = state.mdfPoints[2].y;
+  el('m3x').value = state.mdfPoints[3].x;
+  el('m3y').value = state.mdfPoints[3].y;
+  el('alignMdfMode').value = state.alignMdfMode;
+
   el('cols').value = state.cols;
   el('rows').value = state.rows;
   el('topLeftColor').value = state.topLeftColor;
 
   el('kerfMdf').value = state.kerfMdf;
   el('jeuMdf').value = state.jeuMdf;
-  el('mdfOakOverlap').value = state.mdfOakOverlap;
   el('marginMdf').value = state.marginMdf;
 
   el('kerfLight').value = state.kerfLight;
@@ -249,11 +294,18 @@ function readStateFromInputs() {
 
   state.boardName = el('boardName').value || 'demi_plateau_1';
   state.points = [
-    { x: num('p0x', 0), y: num('p0y', 0) },
-    { x: num('p1x', 280), y: num('p1y', 0) },
-    { x: num('p2x', 280), y: num('p2y', 140) },
-    { x: num('p3x', 0), y: num('p3y', 140) },
+    { x: num('p0x', 8), y: num('p0y', 1.5) },
+    { x: num('p1x', 288), y: num('p1y', 1.5) },
+    { x: num('p2x', 288), y: num('p2y', 141.5) },
+    { x: num('p3x', 8), y: num('p3y', 141.5) },
   ];
+  state.mdfPoints = [
+    { x: num('m0x', 0), y: num('m0y', 0) },
+    { x: num('m1x', 296), y: num('m1y', 0) },
+    { x: num('m2x', 296), y: num('m2y', 143) },
+    { x: num('m3x', 0), y: num('m3y', 143) },
+  ];
+  state.alignMdfMode = el('alignMdfMode').value === 'center' ? 'center' : 'same-origin';
 
   state.cols = intVal('cols', 1, 26, 8);
   state.rows = intVal('rows', 1, 26, 4);
@@ -261,7 +313,6 @@ function readStateFromInputs() {
 
   state.kerfMdf = num('kerfMdf', 0);
   state.jeuMdf = num('jeuMdf', -0.2);
-  state.mdfOakOverlap = Math.max(0, num('mdfOakOverlap', 0));
   state.marginMdf = Math.max(0, num('marginMdf', 5));
 
   state.kerfLight = num('kerfLight', 0.1);
@@ -294,17 +345,16 @@ function readStateFromInputs() {
 /* =========================================================
    UI RENDERING (SUMMARY, ALERTS, PREVIEWS)
    ========================================================= */
-function renderGeoSummary() {
-  const a = computed.analysis;
+function formatGeoSummaryHtml(title, a) {
   const isOk = a.diagDiff < 0.5 && a.maxAngleDev < 0.5;
   const badgeClass = isOk ? 'ok' : 'warn';
   const badgeText = isOk
     ? `Équerrage bon (Δ diag ${fmt(a.diagDiff)} mm)`
     : `Défaut d'équerrage : Δ diag ${fmt(a.diagDiff)} mm · ${fmt(a.maxAngleDev)}°`;
 
-  el('geo-summary').innerHTML = `
+  return `
     <div class="geo-row">
-      <strong>Résumé géométrique</strong>
+      <strong>${title}</strong>
       <span class="geo-badge ${badgeClass}">${badgeText}</span>
     </div>
     <div class="geo-row">
@@ -316,17 +366,21 @@ function renderGeoSummary() {
       <span>Droite : <b>${fmt(a.sides.right)}</b> mm</span>
     </div>
     <div class="geo-row">
-      <span>Diag P0-P2 : <b>${fmt(a.diagonals.d1)}</b> mm</span>
-      <span>Diag P1-P3 : <b>${fmt(a.diagonals.d2)}</b> mm</span>
+      <span>Diag 0-2 : <b>${fmt(a.diagonals.d1)}</b> mm</span>
+      <span>Diag 1-3 : <b>${fmt(a.diagonals.d2)}</b> mm</span>
     </div>
     <div class="geo-row">
-      <span>Angles : P0 ${fmt(a.angles[0], 1)}° · P1 ${fmt(a.angles[1], 1)}° · P2 ${fmt(a.angles[2], 1)}° · P3 ${fmt(a.angles[3], 1)}°</span>
+      <span>Angles : 0 ${fmt(a.angles[0], 1)}° · 1 ${fmt(a.angles[1], 1)}° · 2 ${fmt(a.angles[2], 1)}° · 3 ${fmt(a.angles[3], 1)}°</span>
     </div>
   `;
+}
+
+function renderGeoSummary() {
+  el('geo-summary').innerHTML = formatGeoSummaryHtml('Résumé Marqueterie', computed.analysis);
+  el('mdf-geo-summary').innerHTML = formatGeoSummaryHtml('Résumé Fond MDF', computed.mdfAnalysis);
 
   const sign = computed.mdfNetOffset >= 0 ? '+' : '';
-  const oakNote = state.mdfOakOverlap > 0 ? ` (incl. +${fmt(state.mdfOakOverlap)} mm chêne)` : '';
-  el('mdf-offset-note').textContent = `Décalage net MDF : ${sign}${fmt(computed.mdfNetOffset)} mm${oakNote}`;
+  el('mdf-offset-note').textContent = `Décalage net MDF : ${sign}${fmt(computed.mdfNetOffset)} mm`;
 }
 
 function renderBadgesAndAlerts() {
@@ -336,8 +390,9 @@ function renderBadgesAndAlerts() {
   const banner = el('alert-banner');
   banner.classList.remove('danger');
 
-  if (activeTab === 'mdf' && state.engraveMdfGrid && computed.mdfNetOffset < -1e-6) {
-    banner.textContent = `Attention : le décalage net MDF (${fmt(computed.mdfNetOffset)} mm) est négatif — les cases débordent de la découpe MDF. Augmentez « Débord sous chêne (mm) ».`;
+  if (activeTab === 'mdf' && state.engraveMdfGrid && computed.mdfGridOverflow) {
+    banner.textContent =
+      'Attention : la grille de marqueterie (P0..P3) dépasse de la découpe MDF (M0..M3). Vérifiez les coordonnées M0..M3 ou l\'alignement.';
     banner.classList.add('danger');
     banner.classList.remove('hidden');
     return;
@@ -475,7 +530,7 @@ function buildMdfPreviewSvg() {
   const shiftPt = (p) => ({ x: p.x + shiftX, y: p.y + shiftY });
 
   const shiftedMdf = computed.mdfQuad.map(shiftPt);
-  const shiftedGrid = computed.normQuad.map(shiftPt);
+  const shiftedGrid = computed.gridOnMdfQuad.map(shiftPt);
   const color = state.engraveColor || '#0000FF';
 
   let gridPreview = '';
@@ -493,7 +548,7 @@ function buildMdfPreviewSvg() {
       const b = bilinearPoint(shiftedGrid, u, 1);
       lineEls.push(`<line x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}" stroke="${color}" stroke-width="0.35" />`);
     }
-    const labelEls = computed.cells.map((cell) => {
+    const labelEls = computed.mdfCells.map((cell) => {
       const c = centroid(cell.points.map(shiftPt));
       const cx = c.x.toFixed(2);
       const cy = c.y.toFixed(2);
@@ -503,9 +558,7 @@ function buildMdfPreviewSvg() {
     gridPreview = lineEls.join('\n') + '\n' + labelEls.join('\n');
   }
 
-  const oakHint = state.mdfOakOverlap > 0
-    ? `<polygon points="${ptsAttr(shiftedGrid)}" fill="none" stroke="#92400e" stroke-width="0.45" stroke-dasharray="2.5,2" />`
-    : '';
+  const oakHint = `<polygon points="${ptsAttr(shiftedGrid)}" fill="none" stroke="#92400e" stroke-width="0.35" stroke-dasharray="2.5,2" />`;
 
   const cyLabel = state.engraveMdfGrid ? Math.max(m * 0.5, 2.5) : vbH / 2;
   const mdfTransform = getTextTransformAttr(vbW / 2, cyLabel, state.textOrientation, false);
@@ -608,8 +661,8 @@ function getMdfSvgContent() {
     boardName: state.boardName,
     includeLabel: state.engraveMdfLabel,
     engraveGrid: state.engraveMdfGrid,
-    gridQuad: computed.normQuad,
-    cells: computed.cells,
+    gridQuad: computed.gridOnMdfQuad,
+    cells: computed.mdfCells,
     cols: state.cols,
     rows: state.rows,
     fontSize: state.fontSize,
@@ -781,9 +834,22 @@ function setupEvents() {
     dragging = false;
   });
 
+  // Copy P0..P3 -> M0..M3
+  el('btn-copy-p-to-m').addEventListener('click', () => {
+    state.mdfPoints = state.points.map((p) => ({ x: p.x, y: p.y }));
+    syncInputsFromState();
+    updateAll();
+  });
+
   // Header actions
   el('btn-load-skew-example').addEventListener('click', () => {
     state.boardName = 'demi_plateau_1_biais';
+    state.mdfPoints = [
+      { x: 6.0, y: 8.5 },
+      { x: 303.2, y: 10.2 },
+      { x: 301.8, y: 153.6 },
+      { x: 4.9, y: 151.8 },
+    ];
     state.points = [
       { x: 14.2, y: 10.5 },
       { x: 295.0, y: 12.1 },
@@ -812,6 +878,9 @@ function setupEvents() {
           points: Array.isArray(parsed.points) && parsed.points.length === 4
             ? parsed.points.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }))
             : cloneDefault().points,
+          mdfPoints: Array.isArray(parsed.mdfPoints) && parsed.mdfPoints.length === 4
+            ? parsed.mdfPoints.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }))
+            : cloneDefault().mdfPoints,
         };
         syncInputsFromState();
         updateAll();
