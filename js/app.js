@@ -1,5 +1,6 @@
 import {
   analyzeQuad,
+  bilinearPoint,
   boundingBox,
   centroid,
   nestPiecesOnSheets,
@@ -31,6 +32,7 @@ const DEFAULT_STATE = {
   topLeftColor: 'light',
   kerfMdf: 0.0,
   jeuMdf: -0.2,
+  mdfOakOverlap: 0.0,
   marginMdf: 5,
   kerfLight: 0.1,
   kerfDark: 0.1,
@@ -50,6 +52,7 @@ const DEFAULT_STATE = {
   textOrientation: 'normal',
   fontSize: 4,
   mirror: false,
+  engraveMdfGrid: true,
   engraveMdfLabel: false,
 };
 
@@ -104,7 +107,7 @@ function computeAll() {
   const normQuad = normalizePoints(state.points);
   const analysis = analyzeQuad(normQuad);
 
-  const mdfNetOffset = state.kerfMdf + state.jeuMdf;
+  const mdfNetOffset = state.kerfMdf + state.jeuMdf + state.mdfOakOverlap;
   const mdfQuad = offsetQuad(normQuad, mdfNetOffset);
 
   const cells = subdivideGrid(normQuad, state.cols, state.rows, state.topLeftColor);
@@ -183,6 +186,7 @@ function syncInputsFromState() {
 
   el('kerfMdf').value = state.kerfMdf;
   el('jeuMdf').value = state.jeuMdf;
+  el('mdfOakOverlap').value = state.mdfOakOverlap;
   el('marginMdf').value = state.marginMdf;
 
   el('kerfLight').value = state.kerfLight;
@@ -206,6 +210,7 @@ function syncInputsFromState() {
   el('textOrientation').value = state.textOrientation;
   el('fontSize').value = state.fontSize;
   el('mirror').checked = state.mirror;
+  el('engraveMdfGrid').checked = state.engraveMdfGrid;
   el('engraveMdfLabel').checked = state.engraveMdfLabel;
 
   updateEngraveLegend();
@@ -256,6 +261,7 @@ function readStateFromInputs() {
 
   state.kerfMdf = num('kerfMdf', 0);
   state.jeuMdf = num('jeuMdf', -0.2);
+  state.mdfOakOverlap = Math.max(0, num('mdfOakOverlap', 0));
   state.marginMdf = Math.max(0, num('marginMdf', 5));
 
   state.kerfLight = num('kerfLight', 0.1);
@@ -278,6 +284,7 @@ function readStateFromInputs() {
   state.textOrientation = el('textOrientation').value || 'normal';
   state.fontSize = Math.max(1, num('fontSize', 4));
   state.mirror = el('mirror').checked;
+  state.engraveMdfGrid = el('engraveMdfGrid').checked;
   state.engraveMdfLabel = el('engraveMdfLabel').checked;
 
   updateEngraveLegend();
@@ -318,7 +325,8 @@ function renderGeoSummary() {
   `;
 
   const sign = computed.mdfNetOffset >= 0 ? '+' : '';
-  el('mdf-offset-note').textContent = `Décalage net MDF : ${sign}${fmt(computed.mdfNetOffset)} mm`;
+  const oakNote = state.mdfOakOverlap > 0 ? ` (incl. +${fmt(state.mdfOakOverlap)} mm chêne)` : '';
+  el('mdf-offset-note').textContent = `Décalage net MDF : ${sign}${fmt(computed.mdfNetOffset)} mm${oakNote}`;
 }
 
 function renderBadgesAndAlerts() {
@@ -450,23 +458,60 @@ function buildAssembledPreviewSvg() {
 }
 
 function buildMdfPreviewSvg() {
-  const norm = normalizePoints(computed.mdfQuad);
-  const box = boundingBox(norm);
+  const mdfBox = boundingBox(computed.mdfQuad);
   const m = state.marginMdf;
-  const vbW = Math.max(1, box.width + 2 * m);
-  const vbH = Math.max(1, box.height + 2 * m);
-  const shifted = norm.map((p) => ({ x: p.x + m, y: p.y + m }));
+  const vbW = Math.max(1, mdfBox.width + 2 * m);
+  const vbH = Math.max(1, mdfBox.height + 2 * m);
 
+  const shiftX = m - mdfBox.minX;
+  const shiftY = m - mdfBox.minY;
+  const shiftPt = (p) => ({ x: p.x + shiftX, y: p.y + shiftY });
+
+  const shiftedMdf = computed.mdfQuad.map(shiftPt);
+  const shiftedGrid = computed.normQuad.map(shiftPt);
   const color = state.engraveColor || '#0000FF';
-  const mdfTransform = getTextTransformAttr(vbW / 2, vbH / 2, state.textOrientation, false);
+
+  let gridPreview = '';
+  if (state.engraveMdfGrid) {
+    const lineEls = [];
+    for (let r = 0; r <= state.rows; r++) {
+      const v = r / state.rows;
+      const a = bilinearPoint(shiftedGrid, 0, v);
+      const b = bilinearPoint(shiftedGrid, 1, v);
+      lineEls.push(`<line x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}" stroke="${color}" stroke-width="0.35" />`);
+    }
+    for (let c = 0; c <= state.cols; c++) {
+      const u = c / state.cols;
+      const a = bilinearPoint(shiftedGrid, u, 0);
+      const b = bilinearPoint(shiftedGrid, u, 1);
+      lineEls.push(`<line x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}" stroke="${color}" stroke-width="0.35" />`);
+    }
+    const labelEls = computed.cells.map((cell) => {
+      const c = centroid(cell.points.map(shiftPt));
+      const cx = c.x.toFixed(2);
+      const cy = c.y.toFixed(2);
+      const tAttr = getTextTransformAttr(cx, cy, state.textOrientation, false);
+      return `<text x="${cx}" y="${cy}" font-size="${state.fontSize}" font-family="Arial, sans-serif" fill="${state.engraveMode === 'stroke' ? 'none' : color}" stroke="${state.engraveMode === 'stroke' ? color : 'none'}" stroke-width="0.2" text-anchor="middle" dominant-baseline="central"${tAttr}>${cell.label}</text>`;
+    });
+    gridPreview = lineEls.join('\n') + '\n' + labelEls.join('\n');
+  }
+
+  const oakHint = state.mdfOakOverlap > 0
+    ? `<polygon points="${ptsAttr(shiftedGrid)}" fill="none" stroke="#92400e" stroke-width="0.45" stroke-dasharray="2.5,2" />`
+    : '';
+
+  const cyLabel = state.engraveMdfGrid ? Math.max(m * 0.5, 2.5) : vbH / 2;
+  const mdfTransform = getTextTransformAttr(vbW / 2, cyLabel, state.textOrientation, false);
   const labelEl = state.engraveMdfLabel
-    ? `<text x="${vbW / 2}" y="${vbH / 2}" font-size="${state.fontSize}" font-family="Arial, sans-serif" fill="${state.engraveMode === 'stroke' ? 'none' : color}" stroke="${state.engraveMode === 'stroke' ? color : 'none'}" stroke-width="0.25" text-anchor="middle" dominant-baseline="central"${mdfTransform}>${state.boardName} - MDF</text>`
+    ? `<text x="${vbW / 2}" y="${cyLabel}" font-size="${state.engraveMdfGrid ? Math.min(state.fontSize, 3.5) : state.fontSize}" font-family="Arial, sans-serif" fill="${state.engraveMode === 'stroke' ? 'none' : color}" stroke="${state.engraveMode === 'stroke' ? color : 'none'}" stroke-width="0.25" text-anchor="middle" dominant-baseline="central"${mdfTransform}>${state.boardName} - MDF</text>`
     : '';
 
   return `
     <svg viewBox="0 0 ${vbW.toFixed(2)} ${vbH.toFixed(2)}" xmlns="http://www.w3.org/2000/svg">
       <rect x="0.2" y="0.2" width="${(vbW - 0.4).toFixed(2)}" height="${(vbH - 0.4).toFixed(2)}" fill="none" stroke="#cbd5e1" stroke-width="0.5" stroke-dasharray="3,2" />
-      <polygon points="${ptsAttr(shifted)}" fill="#e5d3b3" fill-opacity="0.45" stroke="#FF0000" stroke-width="0.6" />
+      <polygon points="${ptsAttr(shiftedMdf)}" fill="#e5d3b3" fill-opacity="0.45" stroke="#FF0000" stroke-width="0.6" />
+      ${oakHint}
+      ${gridPreview}
       ${labelEl}
     </svg>
   `;
@@ -555,6 +600,11 @@ function getMdfSvgContent() {
     margin: state.marginMdf,
     boardName: state.boardName,
     includeLabel: state.engraveMdfLabel,
+    engraveGrid: state.engraveMdfGrid,
+    gridQuad: computed.normQuad,
+    cells: computed.cells,
+    cols: state.cols,
+    rows: state.rows,
     fontSize: state.fontSize,
     engraveMode: state.engraveMode,
     engraveColor: state.engraveColor,

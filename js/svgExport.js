@@ -2,7 +2,7 @@
  * Trotec-compatible 1:1 mm SVG generator and Blob / JSZip exporter.
  */
 
-import { boundingBox, normalizePoints } from './geometry.js';
+import { bilinearPoint, boundingBox, centroid } from './geometry.js';
 
 const fmt = (n) => Number(n.toFixed(4)).toString();
 
@@ -33,7 +33,8 @@ export function getTextTransformAttr(cx, cy, textOrientation = 'normal', mirror 
 }
 
 /**
- * Build a Trotec-compliant SVG document for the MDF base / frame quadrilateral.
+ * Build a Trotec-compliant SVG document for the MDF base / frame quadrilateral,
+ * optionally engraving the exact marquetry grid lines and cell labels (A1..H4).
  */
 export function buildMdfSvg(
   mdfQuad,
@@ -41,41 +42,82 @@ export function buildMdfSvg(
     margin = 5,
     boardName = 'demi_plateau',
     includeLabel = false,
+    engraveGrid = false,
+    gridQuad = null,
+    cells = [],
+    cols = 8,
+    rows = 4,
     fontSize = 5,
     engraveMode = 'fill',
     engraveColor = '#0000FF',
     textOrientation = 'normal',
   }
 ) {
-  const norm = normalizePoints(mdfQuad);
-  const box = boundingBox(norm);
-  const width = Math.max(1, box.width + 2 * margin);
-  const height = Math.max(1, box.height + 2 * margin);
+  const mdfBox = boundingBox(mdfQuad);
+  const width = Math.max(1, mdfBox.width + 2 * margin);
+  const height = Math.max(1, mdfBox.height + 2 * margin);
 
-  const shifted = norm.map((p) => ({
-    x: p.x + margin,
-    y: p.y + margin,
-  }));
+  const shiftX = margin - mdfBox.minX;
+  const shiftY = margin - mdfBox.minY;
+  const shiftPt = (p) => ({ x: p.x + shiftX, y: p.y + shiftY });
 
-  const cx = width / 2;
-  const cy = height / 2;
+  const shiftedMdf = mdfQuad.map(shiftPt);
+
   const color = escapeXml(engraveColor || '#0000FF');
   const labelStyle =
     engraveMode === 'stroke'
       ? `fill="none" stroke="${color}" stroke-width="0.01"`
       : `fill="${color}" stroke="none"`;
 
+  let gridGroup = '';
+  if (engraveGrid && gridQuad && cells.length > 0) {
+    const shiftedGrid = gridQuad.map(shiftPt);
+    const lineEls = [];
+
+    // Horizontal grid lines (rows + 1)
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows;
+      const a = bilinearPoint(shiftedGrid, 0, v);
+      const b = bilinearPoint(shiftedGrid, 1, v);
+      lineEls.push(
+        `    <line x1="${fmt(a.x)}" y1="${fmt(a.y)}" x2="${fmt(b.x)}" y2="${fmt(b.y)}" stroke="${color}" stroke-width="0.01" />`
+      );
+    }
+
+    // Vertical grid lines (cols + 1)
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const a = bilinearPoint(shiftedGrid, u, 0);
+      const b = bilinearPoint(shiftedGrid, u, 1);
+      lineEls.push(
+        `    <line x1="${fmt(a.x)}" y1="${fmt(a.y)}" x2="${fmt(b.x)}" y2="${fmt(b.y)}" stroke="${color}" stroke-width="0.01" />`
+      );
+    }
+
+    const cellLabels = cells.map((cell) => {
+      const c = centroid(cell.points.map(shiftPt));
+      const cx = fmt(c.x);
+      const cy = fmt(c.y);
+      const tAttr = getTextTransformAttr(cx, cy, textOrientation, false);
+      return `    <text x="${cx}" y="${cy}" font-family="Arial, Helvetica, sans-serif" font-size="${fmt(fontSize)}" text-anchor="middle" dominant-baseline="central" ${labelStyle}${tAttr}>${escapeXml(cell.label)}</text>`;
+    });
+
+    gridGroup = `\n  <g id="mdf-emplacements">\n${lineEls.join('\n')}\n${cellLabels.join('\n')}\n  </g>`;
+  }
+
+  const cx = width / 2;
+  const cy = engraveGrid ? Math.max(margin * 0.5, 2.5) : height / 2;
   const transformAttr = getTextTransformAttr(fmt(cx), fmt(cy), textOrientation, false);
   const labelEl = includeLabel
-    ? `\n    <text x="${fmt(cx)}" y="${fmt(cy)}" font-family="Arial, Helvetica, sans-serif" font-size="${fmt(fontSize)}" text-anchor="middle" dominant-baseline="central" ${labelStyle}${transformAttr}>${escapeXml(boardName)} - MDF</text>`
+    ? `\n    <text x="${fmt(cx)}" y="${fmt(cy)}" font-family="Arial, Helvetica, sans-serif" font-size="${fmt(engraveGrid ? Math.min(fontSize, 3.5) : fontSize)}" text-anchor="middle" dominant-baseline="central" ${labelStyle}${transformAttr}>${escapeXml(boardName)} - MDF</text>`
     : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${fmt(width)}mm" height="${fmt(height)}mm" viewBox="0 0 ${fmt(width)} ${fmt(height)}">
   <!-- Trotec MDF Cut (${escapeXml(boardName)}) -->
   <g id="mdf-cut">
-    <polygon points="${pointsToAttr(shifted)}" fill="none" stroke="#FF0000" stroke-width="0.01" stroke-linejoin="miter" />${labelEl}
-  </g>
+    <polygon points="${pointsToAttr(shiftedMdf)}" fill="none" stroke="#FF0000" stroke-width="0.01" stroke-linejoin="miter" />${labelEl}
+  </g>${gridGroup}
 </svg>
 `;
 }
